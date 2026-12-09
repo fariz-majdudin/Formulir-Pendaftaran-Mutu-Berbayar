@@ -269,26 +269,9 @@
       color: var(--teal-700);
     }
 
-    .sidebar-contact-box {
-      margin-top: 18px;
-      padding: 12px 13px;
-      border-radius: 10px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .sidebar-contact-box strong {
-      display: block;
-      color: var(--navy-900);
-      margin-bottom: 3px;
-    }
-
     .sidebar-illustration {
-      margin-top: 18px;
-      padding-top: 10px;
+      margin-top: 26px;
+      padding-top: 14px;
       display: flex;
       justify-content: center;
       opacity: 0.96;
@@ -646,17 +629,6 @@
     .branch-banner svg {
       flex-shrink: 0;
       margin-top: 2px;
-    }
-
-    .unit-meta-pill {
-      margin-top: 7px;
-      padding: 9px 12px;
-      border-radius: 8px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--text-muted);
-      line-height: 1.5;
     }
 
     /* Review Summary & Disclaimer */
@@ -1033,7 +1005,6 @@
       }
 
       .stepper-item::after,
-      .sidebar-contact-box,
       .sidebar-illustration {
         display: none !important;
       }
@@ -1118,16 +1089,7 @@
       <div class="workspace-grid">
         <!-- Left Sidebar Stepper -->
         <aside class="sidebar-card">
-          <div>
-            <ol class="stepper-list" id="stepperList"></ol>
-
-            <div class="sidebar-contact-box">
-              <strong>Narahubung Bidang Mutu</strong>
-              Sdr. Agus Hermawan<br />
-              WhatsApp/Telp: <strong>0812 1204 4233</strong><br />
-              Hari &amp; Jam Kerja: 07.30 &ndash; 16.00 WIB
-            </div>
-          </div>
+          <ol class="stepper-list" id="stepperList"></ol>
 
           <!-- Bottom Decorative Lab / Clipboard Illustration -->
           <div class="sidebar-illustration" aria-hidden="true">
@@ -1717,35 +1679,32 @@
       return group;
     }
 
-    function syncUnitInputFields(unitMeta) {
-      const unitInput = document.getElementById('input_nama_unit_kerja');
-      if (unitInput && unitMeta && unitMeta.name) {
-        formData.nama_unit_kerja = unitMeta.name;
-        unitInput.value = unitMeta.name;
-        const g = unitInput.closest('.field-group');
-        if (g) {
-          g.classList.remove('has-error');
-          g.classList.add('is-valid');
-        }
-      }
-      const emailInput = document.getElementById('input_email_unit_kerja');
-      if (emailInput && unitMeta && unitMeta.email && !(emailInput.value || '').trim()) {
-        const firstEmail = unitMeta.email.split(/[;/]/)[0].trim();
-        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(firstEmail)) {
-          formData.email_unit_kerja = firstEmail;
-          emailInput.value = firstEmail;
-          const eg = emailInput.closest('.field-group');
-          if (eg) {
-            eg.classList.remove('has-error');
-            eg.classList.add('is-valid');
-          }
-        }
-      }
-      saveDraft();
+    function renderNamaUnitKerja(slotEl) {
+      slotEl.innerHTML = '';
+      const inst = formData.instansi_induk;
+      if (!inst) return;
+      const meta = INSTITUTIONS.find((i) => i.label === inst);
+      if (!meta) return;
+
+      const isUnitDropdown = meta.type === 'unit_list' || meta.type === 'unit_list_optional';
+      const shouldShow = !isUnitDropdown || formData.sub_unit_daerah === 'Lainnya';
+      if (!shouldShow) return;
+
+      slotEl.appendChild(createTextField({
+        id: 'nama_unit_kerja',
+        label: 'Nama Unit Kerja',
+        exampleHtml: '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span>Contoh Penamaan :</span><span>Balai Pengujian Mutu Barang Kementerian Perdagangan<br/>UPTD BPSMB Disperindag Provinsi Jawa Barat / BSPJI Surabaya</span></div>',
+        placeholder: 'Masukkan nama lengkap unit kerja / balai / laboratorium',
+        iconSvg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>',
+        validator: (v) => v.trim().length >= 3,
+        validMsg: 'Nama unit kerja tercatat.'
+      }));
+      notifyParentHeight();
     }
 
-    function renderSubInstansi(slotEl) {
+    function renderSubInstansi(slotEl, unitNameSlotEl) {
       slotEl.innerHTML = '';
+      if (unitNameSlotEl) unitNameSlotEl.innerHTML = '';
       const inst = formData.instansi_induk;
       if (!inst) return;
       const meta = INSTITUTIONS.find((i) => i.label === inst);
@@ -1754,7 +1713,7 @@
       if (meta.type === 'unit_list' || meta.type === 'unit_list_optional') {
         const unitNames = [
           ...meta.units.map((u) => u.name),
-          'Lainnya (Ketik manual di kolom Nama Unit Kerja)'
+          'Lainnya'
         ];
         slotEl.appendChild(createSelectField({
           id: 'sub_unit_daerah',
@@ -1763,24 +1722,14 @@
           options: unitNames,
           placeholder: 'Pilih unit kerja...',
           onChange: (selectedName) => {
-            const matched = meta.units.find((u) => u.name === selectedName);
-            if (matched) {
-              syncUnitInputFields(matched);
-            } else if (selectedName.startsWith('Lainnya')) {
-              formData.nama_unit_kerja = '';
-              const unitInput = document.getElementById('input_nama_unit_kerja');
-              if (unitInput) {
-                unitInput.value = '';
-                const g = unitInput.closest('.field-group');
-                if (g) g.classList.remove('is-valid');
-              }
+            if (selectedName !== 'Lainnya') {
+              delete formData.nama_unit_kerja;
               saveDraft();
             }
-            renderUnitReferencePill(meta.units, selectedName, slotEl);
+            if (unitNameSlotEl) renderNamaUnitKerja(unitNameSlotEl);
             notifyParentHeight();
           }
         }));
-        renderUnitReferencePill(meta.units, formData.sub_unit_daerah, slotEl);
       } else if (meta.type === 'kabkota') {
         slotEl.appendChild(createTextField({
           id: 'sub_unit_daerah',
@@ -1802,22 +1751,9 @@
           validMsg: 'Nama instansi tercatat.'
         }));
       }
+
+      if (unitNameSlotEl) renderNamaUnitKerja(unitNameSlotEl);
       notifyParentHeight();
-    }
-
-    function renderUnitReferencePill(units, selectedName, slotEl) {
-      const oldPill = slotEl.querySelector('.unit-meta-pill');
-      if (oldPill) oldPill.remove();
-      const matched = units.find((u) => u.name === selectedName);
-      if (!matched || (!matched.address && !matched.email)) return;
-
-      const pill = document.createElement('div');
-      pill.className = 'unit-meta-pill';
-      pill.innerHTML = `
-        ${matched.address ? `<div><strong>Alamat Referensi:</strong> ${escapeHtml(matched.address)}</div>` : ''}
-        ${matched.email ? `<div><strong>Email Referensi:</strong> ${escapeHtml(matched.email)}</div>` : ''}
-      `;
-      slotEl.appendChild(pill);
     }
 
     function createDisclaimerBox() {
@@ -2004,6 +1940,7 @@
         }));
 
         const subRegionSlot = document.createElement('div');
+        const unitNameSlot = document.createElement('div');
         container.appendChild(createSelectField({
           id: 'instansi_induk',
           label: 'Kementerian / Lembaga / Pemerintah Daerah yang menaungi unit kerja Anda',
@@ -2011,24 +1948,16 @@
           placeholder: 'Pilih Kementerian / PemProv / Kab-Kota...',
           onChange: () => {
             delete formData.sub_unit_daerah;
+            delete formData.nama_unit_kerja;
             saveDraft();
-            renderSubInstansi(subRegionSlot);
+            renderSubInstansi(subRegionSlot, unitNameSlot);
           }
         }));
         container.appendChild(subRegionSlot);
+        container.appendChild(unitNameSlot);
         if (formData.instansi_induk) {
-          renderSubInstansi(subRegionSlot);
+          renderSubInstansi(subRegionSlot, unitNameSlot);
         }
-
-        container.appendChild(createTextField({
-          id: 'nama_unit_kerja',
-          label: 'Nama Unit Kerja',
-          exampleHtml: '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span>Contoh Penamaan :</span><span>Balai Pengujian Mutu Barang Kementerian Perdagangan<br/>UPTD BPSMB Disperindag Provinsi Jawa Barat / BSPJI Surabaya</span></div>',
-          placeholder: 'Masukkan nama lengkap unit kerja / balai / laboratorium',
-          iconSvg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>',
-          validator: (v) => v.trim().length >= 3,
-          validMsg: 'Nama unit kerja tercatat.'
-        }));
 
         container.appendChild(createTextField({
           id: 'email_unit_kerja',
@@ -2176,8 +2105,8 @@
               ['Nomor WhatsApp', formData.no_hp],
               ['Email Pribadi', formData.email_pribadi],
               ['Naungan Instansi', formData.instansi_induk],
-              ['Unit Terdaftar / Wilayah', formData.sub_unit_daerah || '-'],
-              ['Nama Unit Kerja', formData.nama_unit_kerja],
+              ['Unit Kerja Terdaftar / Wilayah', formData.sub_unit_daerah || '-'],
+              ...(formData.nama_unit_kerja ? [['Nama Unit Kerja', formData.nama_unit_kerja]] : []),
               ['Email Unit Kerja', formData.email_unit_kerja]
             ]
           },
@@ -2448,10 +2377,15 @@
         if (!/^0?\d{9,14}$/.test(formData.no_hp || '')) markError('no_hp', 'Masukkan nomor WhatsApp yang valid (9-15 digit).');
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((formData.email_pribadi || '').trim())) markError('email_pribadi', 'Format email pribadi tidak valid.');
         if (!formData.instansi_induk) markError('instansi_induk');
+        const instMeta = INSTITUTIONS.find((i) => i.label === formData.instansi_induk);
+        const isUnitDropdown = instMeta && (instMeta.type === 'unit_list' || instMeta.type === 'unit_list_optional');
+        const needsNamaUnit = instMeta && (!isUnitDropdown || formData.sub_unit_daerah === 'Lainnya');
         if (formData.instansi_induk && !(formData.sub_unit_daerah || '').trim()) {
           markError('sub_unit_daerah', 'Pilih atau isi unit terdaftar / instansi / kabupaten-kota.');
         }
-        if (!(formData.nama_unit_kerja || '').trim()) markError('nama_unit_kerja', 'Nama unit kerja wajib diisi.');
+        if (needsNamaUnit && !(formData.nama_unit_kerja || '').trim()) {
+          markError('nama_unit_kerja', 'Nama unit kerja wajib diisi.');
+        }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((formData.email_unit_kerja || '').trim())) markError('email_unit_kerja', 'Format email unit kerja tidak valid.');
       } else if (currentStage === 3) {
         if (!formData.prioritas_1) markError('prioritas_1');
@@ -2519,11 +2453,8 @@
               </svg>
             </div>
             <h2 style="margin:0 0 8px; color:var(--navy-950); font-size:20px;">Pendaftaran Berhasil Dikirim</h2>
-            <p style="margin:0 0 14px; color:var(--text-muted); font-size:14px; max-width:520px; margin-inline:auto;">
+            <p style="margin:0 0 22px; color:var(--text-muted); font-size:14px; max-width:520px; margin-inline:auto;">
               Terima kasih, <strong>${escapeHtml(formData.nama_lengkap || 'Peserta')}</strong>. Pendaftaran Pelatihan Bidang Mutu (Skema Berbayar / PNBP &amp; APBD) Anda telah tercatat.
-            </p>
-            <p style="margin:0 0 22px; color:var(--text-light); font-size:12.5px; max-width:500px; margin-inline:auto;">
-              Informasi lebih lanjut hubungi Narahubung Bidang Mutu: <strong>Sdr. Agus Hermawan (0812 1204 4233)</strong> pada hari dan jam kerja (07.30 &ndash; 16.00 WIB).
             </p>
             <button type="button" class="btn btn-next" onclick="location.reload()">Buat Pendaftaran Baru</button>
           </div>
