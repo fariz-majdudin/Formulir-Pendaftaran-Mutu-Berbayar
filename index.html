@@ -1374,6 +1374,9 @@
       'Pelatihan Kalibrasi Gelas Ukur (Kapasitas 1000 ml dengan Metode Gravimetri) ( 20 - 24 Juli 2026 ) - [ Online / Teknis Mutu ]'
     ];
 
+    // Opsi khusus di dropdown Prioritas 1: jika dipilih, kolom usulan pelatihan muncul di bagian bawah tahap Pilihan Pelatihan
+    const OPSI_PELATIHAN_LAINNYA = 'Pelatihan Lainnya';
+
     const PRIORITY_REASONS = [
       'Penambahan Ruang Lingkup Pengujian / Kalibrasi',
       'SDM yang memiliki kompetensi bidang pengujian/kalibrasi belum ada atau terbatas',
@@ -1548,7 +1551,7 @@
       return group;
     }
 
-    function createTextareaField({ id, label, hint, placeholder, maxLength = 1000, rows = 4 }) {
+    function createTextareaField({ id, label, hint, placeholder, maxLength = 1000, rows = 4, required = false }) {
       const group = document.createElement('div');
       group.className = 'field-group';
       group.dataset.fid = id;
@@ -1556,7 +1559,7 @@
       const val = formData[id] || '';
       group.innerHTML = `
         <label class="field-label" for="textarea_${id}">
-          ${escapeHtml(label)}
+          ${escapeHtml(label)} ${required ? '<span class="req-star">*</span>' : ''}
           ${hint ? `<span class="field-subhint">(${escapeHtml(hint)})</span>` : ''}
         </label>
         <textarea
@@ -1567,6 +1570,11 @@
           placeholder="${escapeHtml(placeholder || '')}"
         >${escapeHtml(val)}</textarea>
         <div class="char-counter"><span class="char-count">${val.length}</span> / ${maxLength}</div>
+        ${required ? `
+        <div class="error-feedback">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span class="err-txt">Kolom ini wajib diisi.</span>
+        </div>` : ''}
       `;
 
       const textarea = group.querySelector('textarea');
@@ -1575,6 +1583,7 @@
         formData[id] = textarea.value;
         counter.textContent = textarea.value.length;
         saveDraft();
+        group.classList.remove('has-error');
       });
 
       return group;
@@ -1960,26 +1969,31 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
           <div>
             Menampilkan pilihan pelatihan untuk: <strong>${escapeHtml(branch.label)}</strong> (Jabatan Anda: <strong>${escapeHtml(formData.jabatan === 'Lainnya' ? (formData.jabatan_lainnya || 'Lainnya') : (formData.jabatan || '-'))}</strong>).<br/>
-            <span style="font-size:12px;">Lokasi pembelajaran klasikal: BPAMM, Jl. Daeng M. Ardiwinata km 3,4 Cihanjuang, Parongpong, Kab. Bandung Barat (kuota minimal 10 orang untuk kelas APBD/PNBP).</span>
           </div>
         `;
         container.appendChild(badge);
 
+        // Slot untuk alasan prioritas 1 dan kolom usulan (usulan selalu berada paling bawah)
+        const p1ReasonSlot = document.createElement('div');
+        const usulanSlot = document.createElement('div');
+
         container.appendChild(createSelectField({
           id: 'prioritas_1',
           label: 'Prioritas 1: Pelatihan yang akan diikuti',
-          options: branch.options,
+          options: [...branch.options, OPSI_PELATIHAN_LAINNYA],
           required: true,
-          placeholder: 'Pilih pelatihan prioritas 1...'
+          placeholder: 'Pilih pelatihan prioritas 1...',
+          onChange: (val) => {
+            if (!val) delete formData.alasan_1;
+            if (val !== OPSI_PELATIHAN_LAINNYA) delete formData.usulan_pelatihan;
+            saveDraft();
+            renderOptionalReason(1, val, p1ReasonSlot);
+            renderUsulanPelatihan(val, usulanSlot);
+            notifyParentHeight();
+          }
         }));
-
-        container.appendChild(createSelectField({
-          id: 'alasan_1',
-          label: 'Alasan memilih pelatihan tersebut sebagai prioritas 1',
-          options: branch.key === 'pmb' ? PRIORITY_REASONS : PRIORITY_REASONS_WITH_NONE,
-          required: true,
-          placeholder: 'Pilih alasan prioritas 1...'
-        }));
+        container.appendChild(p1ReasonSlot);
+        renderOptionalReason(1, formData.prioritas_1, p1ReasonSlot);
 
         const p2ReasonSlot = document.createElement('div');
         container.appendChild(createSelectField({
@@ -2014,6 +2028,10 @@
         }));
         container.appendChild(p3ReasonSlot);
         renderOptionalReason(3, formData.prioritas_3, p3ReasonSlot);
+
+        // Usulan Pelatihan Lainnya: paling bawah, hanya muncul jika Prioritas 1 = "Pelatihan Lainnya"
+        container.appendChild(usulanSlot);
+        renderUsulanPelatihan(formData.prioritas_1, usulanSlot);
       } else if (currentStage === 4) {
         // Tahap 5: Unggah Berkas Pendaftaran
         const infoBanner = document.createElement('div');
@@ -2098,11 +2116,12 @@
             stepIdx: 3,
             rows: [
               ['Prioritas 1', formData.prioritas_1],
-              ['Alasan Prioritas 1', formData.alasan_1],
+              ['Alasan Prioritas 1', formData.alasan_1 || '-'],
               ['Prioritas 2', formData.prioritas_2 || 'Tidak dipilih'],
               ['Alasan Prioritas 2', formData.prioritas_2 ? (formData.alasan_2 || '-') : '-'],
               ['Prioritas 3', formData.prioritas_3 || 'Tidak dipilih'],
-              ['Alasan Prioritas 3', formData.prioritas_3 ? (formData.alasan_3 || '-') : '-']
+              ['Alasan Prioritas 3', formData.prioritas_3 ? (formData.alasan_3 || '-') : '-'],
+              ...(formData.prioritas_1 === OPSI_PELATIHAN_LAINNYA ? [['Usulan Pelatihan Lainnya', formData.usulan_pelatihan || '-']] : [])
             ]
           },
           {
@@ -2145,13 +2164,6 @@
         });
 
         container.appendChild(createDisclaimerBox());
-        container.appendChild(createTextareaField({
-          id: 'usulan_pelatihan',
-          label: 'Usulan Pelatihan Bidang Mutu',
-          hint: 'Opsional',
-          placeholder: 'Tuliskan usulan topik atau jenis pelatihan bidang mutu yang Anda butuhkan, beserta alasannya (jika ada)...',
-          maxLength: 1000
-        }));
 
         const consents = [
           {
@@ -2188,12 +2200,32 @@
     function renderOptionalReason(num, priorityVal, slotEl) {
       slotEl.innerHTML = '';
       if (priorityVal) {
+        // Prioritas 1 mengikuti cabang jabatan (PMB tidak punya opsi "Tidak Ada")
+        const reasonOptions = (num === 1 && getTrainingBranch().key === 'pmb')
+          ? PRIORITY_REASONS
+          : PRIORITY_REASONS_WITH_NONE;
+        // Jika Prioritas 1 = "Pelatihan Lainnya", alasan tidak wajib diisi
+        const isLainnya = num === 1 && priorityVal === OPSI_PELATIHAN_LAINNYA;
         slotEl.appendChild(createSelectField({
           id: `alasan_${num}`,
           label: `Alasan memilih pelatihan tersebut sebagai prioritas ${num}`,
-          options: PRIORITY_REASONS_WITH_NONE,
-          required: true,
+          hint: isLainnya ? 'Opsional' : '',
+          options: reasonOptions,
+          required: !isLainnya,
           placeholder: `Pilih alasan prioritas ${num}...`
+        }));
+      }
+    }
+
+    function renderUsulanPelatihan(priorityVal, slotEl) {
+      slotEl.innerHTML = '';
+      if (priorityVal === OPSI_PELATIHAN_LAINNYA) {
+        slotEl.appendChild(createTextareaField({
+          id: 'usulan_pelatihan',
+          label: 'Usulan Pelatihan Lainnya',
+          placeholder: 'Tuliskan usulan topik atau jenis pelatihan bidang yang Anda butuhkan, beserta alasannya...',
+          maxLength: 1000,
+          required: true
         }));
       }
     }
@@ -2371,10 +2403,14 @@
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((formData.email_unit_kerja || '').trim())) markError('email_unit_kerja', 'Format email unit kerja tidak valid.');
       } else if (currentStage === 3) {
+        // Prioritas 1 wajib; alasan Prioritas 1 wajib kecuali jika memilih "Pelatihan Lainnya"
         if (!formData.prioritas_1) markError('prioritas_1');
-        if (!formData.alasan_1) markError('alasan_1');
+        if (formData.prioritas_1 && formData.prioritas_1 !== OPSI_PELATIHAN_LAINNYA && !formData.alasan_1) markError('alasan_1');
         if (formData.prioritas_2 && !formData.alasan_2) markError('alasan_2');
         if (formData.prioritas_3 && !formData.alasan_3) markError('alasan_3');
+        if (formData.prioritas_1 === OPSI_PELATIHAN_LAINNYA && !(formData.usulan_pelatihan || '').trim()) {
+          markError('usulan_pelatihan', 'Tuliskan usulan pelatihan Anda.');
+        }
       } else if (currentStage === 4) {
         if (!uploadedFiles.disposisi) markError('disposisi', 'Berkas Disposisi Pimpinan (PDF) wajib diunggah.');
         if (!formData.opsi_pas_foto) markError('opsi_pas_foto');
@@ -2423,6 +2459,11 @@
         renderAll();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
+      }
+
+      // Pastikan usulan lama (dari draf sebelumnya) tidak ikut terkirim jika Prioritas 1 bukan "Pelatihan Lainnya"
+      if (formData.prioritas_1 !== OPSI_PELATIHAN_LAINNYA) {
+        delete formData.usulan_pelatihan;
       }
 
       const btnNext = document.getElementById('btnNext');
